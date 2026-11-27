@@ -1,0 +1,9 @@
+diff --git a/utils/text.py b/utils/text.py
+--- a/utils/text.py
++++ b/utils/text.py
+@@ -1,2 +1,3 @@
+-def norm(s):
+-    return " ".join(s.split()).lower()
++def normalize_whitespace(text: str) -> str:
++    """Collapse runs of whitespace and lowercase the result."""
++    return " ".join(text.split()).lower()

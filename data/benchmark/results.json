@@ -1,0 +1,231 @@
+[
+  {
+    "mode": "diff-only",
+    "llm_mode": "offline-heuristic",
+    "overall": {
+      "tp": 23,
+      "fp": 2,
+      "fn": 3,
+      "precision": 0.92,
+      "recall": 0.885,
+      "f1": 0.902
+    },
+    "per_category": {
+      "bug-risk": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "code-injection": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "command-injection": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "complexity": {
+        "tp": 1,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.5,
+        "f1": 0.667
+      },
+      "error-handling": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "hardcoded-secret": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.857
+      },
+      "reliability": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.857
+      },
+      "sql-injection": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1": 0.8
+      }
+    },
+    "clean_cases": 8,
+    "clean_cases_flagged": 2,
+    "ms_per_diff": 4.72,
+    "errors": [
+      {
+        "case": "04_table_constant_fstring",
+        "type": "FP",
+        "file": "analytics/events.py",
+        "line": 5,
+        "category": "sql-injection"
+      },
+      {
+        "case": "13_test_fixture_token",
+        "type": "FP",
+        "file": "tests/test_session.py",
+        "line": 5,
+        "category": "hardcoded-secret"
+      },
+      {
+        "case": "19_session_no_timeout",
+        "type": "FN",
+        "file": "clients/catalog.py",
+        "line": 10,
+        "category": "reliability"
+      },
+      {
+        "case": "22_sql_augmented_concat",
+        "type": "FN",
+        "file": "orders/filters.py",
+        "line": 4,
+        "category": "sql-injection"
+      },
+      {
+        "case": "27_complexity_grows",
+        "type": "FN",
+        "file": "ingest/records.py",
+        "line": 15,
+        "category": "complexity"
+      }
+    ]
+  },
+  {
+    "mode": "full-file",
+    "llm_mode": "offline-heuristic",
+    "overall": {
+      "tp": 24,
+      "fp": 2,
+      "fn": 2,
+      "precision": 0.923,
+      "recall": 0.923,
+      "f1": 0.923
+    },
+    "per_category": {
+      "bug-risk": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "code-injection": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "command-injection": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "complexity": {
+        "tp": 2,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "error-handling": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "hardcoded-secret": {
+        "tp": 3,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "f1": 0.857
+      },
+      "reliability": {
+        "tp": 3,
+        "fp": 0,
+        "fn": 1,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.857
+      },
+      "sql-injection": {
+        "tp": 4,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1": 0.8
+      }
+    },
+    "clean_cases": 8,
+    "clean_cases_flagged": 2,
+    "ms_per_diff": 4.5,
+    "errors": [
+      {
+        "case": "04_table_constant_fstring",
+        "type": "FP",
+        "file": "analytics/events.py",
+        "line": 5,
+        "category": "sql-injection"
+      },
+      {
+        "case": "13_test_fixture_token",
+        "type": "FP",
+        "file": "tests/test_session.py",
+        "line": 5,
+        "category": "hardcoded-secret"
+      },
+      {
+        "case": "19_session_no_timeout",
+        "type": "FN",
+        "file": "clients/catalog.py",
+        "line": 10,
+        "category": "reliability"
+      },
+      {
+        "case": "22_sql_augmented_concat",
+        "type": "FN",
+        "file": "orders/filters.py",
+        "line": 4,
+        "category": "sql-injection"
+      }
+    ]
+  }
+]

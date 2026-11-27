@@ -1,0 +1,20 @@
+diff --git a/plugins/loader.py b/plugins/loader.py
+new file mode 100644
+--- /dev/null
++++ b/plugins/loader.py
+@@ -0,0 +1,15 @@
++import ast
++
++
++def load_plugin(source: str, namespace: dict) -> dict:
++    exec(source, namespace)
++    return namespace
++
++
++def load_defaults(raw: str) -> dict:
++    return ast.literal_eval(raw)
++
++
++def prepare(model):
++    model.eval()
++    return model

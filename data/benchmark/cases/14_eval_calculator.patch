@@ -1,0 +1,14 @@
+diff --git a/api/calculator.py b/api/calculator.py
+new file mode 100644
+--- /dev/null
++++ b/api/calculator.py
+@@ -0,0 +1,9 @@
++from fastapi import APIRouter
++
++router = APIRouter()
++
++
++@router.get("/calc")
++def calc(expr: str) -> dict:
++    result = eval(expr)
++    return {"expr": expr, "result": result}

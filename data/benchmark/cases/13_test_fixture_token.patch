@@ -1,0 +1,11 @@
+diff --git a/tests/test_session.py b/tests/test_session.py
+new file mode 100644
+--- /dev/null
++++ b/tests/test_session.py
+@@ -0,0 +1,6 @@
++from app.session import decode
++
++
++def test_decode_rejects_garbage():
++    session_token = "dGhpc0lzQUZpeHR1cmVPbmx5MTIz"
++    assert decode(session_token) is None

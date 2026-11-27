@@ -1,0 +1,21 @@
+diff --git a/billing/parse.py b/billing/parse.py
+new file mode 100644
+--- /dev/null
++++ b/billing/parse.py
+@@ -0,0 +1,16 @@
++import json
++import logging
++
++log = logging.getLogger(__name__)
++
++
++def parse_invoice(raw: str) -> dict:
++    try:
++        data = json.loads(raw)
++        return {"id": data["id"], "amount": float(data["amount"])}
++    except (ValueError, KeyError) as exc:
++        log.warning("malformed invoice: %s", exc)
++        raise
++    except Exception:
++        log.exception("unexpected failure parsing invoice")
++        raise

@@ -1,0 +1,13 @@
+diff --git a/cart/helpers.py b/cart/helpers.py
+new file mode 100644
+--- /dev/null
++++ b/cart/helpers.py
+@@ -0,0 +1,8 @@
++def merge_tags(tags: list[str] | None = None, extra: tuple[str, ...] = ()) -> list[str]:
++    tags = [] if tags is None else list(tags)
++    tags.extend(extra)
++    return sorted(set(tags))
++
++
++def with_meta(payload: dict, meta: dict | None = None) -> dict:
++    return {**payload, "meta": dict(meta or {})}

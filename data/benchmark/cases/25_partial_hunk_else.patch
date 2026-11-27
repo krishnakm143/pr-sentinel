@@ -1,0 +1,12 @@
+diff --git a/ops/deploy.py b/ops/deploy.py
+--- a/ops/deploy.py
++++ b/ops/deploy.py
+@@ -10,5 +10,7 @@
+             if step == "migrate":
+                 subprocess.run(["alembic", "upgrade", "head"], check=True)
+             else:
+-                subprocess.run(["make", step, f"VERSION={version}"], check=True)
++                hook = eval(f"{step}_hook")
++                subprocess.run(f"make {step} VERSION={version}", shell=True)
++                hook()
+     print("deployed", env)

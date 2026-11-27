@@ -1,0 +1,55 @@
+name: "PR Sentinel"
+description: "AI pull-request reviewer: AST static analysis + Claude reasoning, posted as inline review comments."
+author: "Udit Mishra"
+branding:
+  icon: "shield"
+  color: "purple"
+inputs:
+  github-token:
+    description: "Token used to read the PR diff and post the review (needs pull-requests: write)."
+    required: false
+    default: ${{ github.token }}
+  anthropic-api-key:
+    description: "Optional Anthropic API key. Without it the reviewer runs in deterministic static-only mode."
+    required: false
+    default: ""
+  min-confidence:
+    description: "Drop findings below this confidence (0-1)."
+    required: false
+    default: "0.5"
+  fail-on:
+    description: "Fail the job if any finding is at least this severe (critical|high|medium|low|info). Empty = never."
+    required: false
+    default: ""
+  request-changes-on:
+    description: "Submit the review as REQUEST_CHANGES when a finding is at least this severe. Empty = COMMENT."
+    required: false
+    default: ""
+  sarif-output:
+    description: "Optional path to write a SARIF 2.1.0 report (upload with github/codeql-action/upload-sarif)."
+    required: false
+    default: ""
+  use-workspace:
+    description: "Read post-change files from the checked-out workspace for full-file context."
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Install PR Sentinel
+      shell: bash
+      run: pip install --quiet "${{ github.action_path }}"
+    - name: Review pull request
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        INPUT_MIN_CONFIDENCE: ${{ inputs.min-confidence }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_REQUEST_CHANGES_ON: ${{ inputs.request-changes-on }}
+        INPUT_SARIF_OUTPUT: ${{ inputs.sarif-output }}
+        INPUT_USE_WORKSPACE: ${{ inputs.use-workspace }}
+      run: prsentinel -v action

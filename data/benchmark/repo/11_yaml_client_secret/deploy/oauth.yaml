@@ -1,0 +1,5 @@
+oauth:
+  provider: internal-sso
+  client_id: pr-sentinel-web
+  client_secret: "YgwMzqHxqcAsblDvliin8NvY40XDNXvz"
+  scopes: [openid, profile]

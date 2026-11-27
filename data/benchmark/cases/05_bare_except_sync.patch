@@ -1,0 +1,16 @@
+diff --git a/sync/inventory.py b/sync/inventory.py
+--- a/sync/inventory.py
++++ b/sync/inventory.py
+@@ -11,7 +11,10 @@
+     def run(self) -> int:
+         updated = 0
+         for item in self.client.list_items():
+-            self.store.upsert(item)
+-            updated += 1
++            try:
++                self.store.upsert(item)
++                updated += 1
++            except:
++                pass
+         log.info("synced %d items", updated)
+         return updated

@@ -1,0 +1,31 @@
+# Copy to .github/workflows/pr-review.yml in the repository you want reviewed.
+name: PR Sentinel review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+  security-events: write   # only needed for the SARIF upload step
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: krishnakm143/pr-sentinel@v0.1.0
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}   # optional
+          min-confidence: "0.5"
+          request-changes-on: critical
+          fail-on: critical
+          sarif-output: pr-sentinel.sarif
+      - uses: github/codeql-action/upload-sarif@v3
+        if: always() && hashFiles('pr-sentinel.sarif') != ''
+        with:
+          sarif_file: pr-sentinel.sarif
+          category: pr-sentinel

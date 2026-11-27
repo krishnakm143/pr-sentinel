@@ -1,0 +1,45 @@
+diff --git a/svc/handlers.py b/svc/handlers.py
+--- a/svc/handlers.py
++++ b/svc/handlers.py
+@@ -8,3 +8,11 @@
+ @router.get("/health")
+ def health() -> dict:
+     return {"ok": True}
++@router.get("/invoices/{customer}")
++def invoices(customer: str) -> dict:
++    conn = get_conn()
++    try:
++        rows = conn.execute("SELECT * FROM invoices WHERE customer = '" + customer + "'").fetchall()
++    except:
++        rows = []
++    return {"customer": customer, "invoices": rows}
+diff --git a/svc/util.py b/svc/util.py
+new file mode 100644
+--- /dev/null
++++ b/svc/util.py
+@@ -0,0 +1,4 @@
++def paginate(rows: list, page: int = 1, seen: set = set()) -> list:
++    fresh = [r for r in rows if r not in seen]
++    seen.update(fresh)
++    return fresh[(page - 1) * 20: page * 20]
+diff --git a/clients/weather.py b/clients/weather.py
+new file mode 100644
+--- /dev/null
++++ b/clients/weather.py
+@@ -0,0 +1,16 @@
++import time
++
++import requests
++
++BASE_URL = "https://weather.internal.example/api/v1"
++
++
++def fetch_forecast(city: str, retries: int = 3) -> dict:
++    for attempt in range(retries):
++        try:
++            resp = requests.get(f"{BASE_URL}/forecast", params={"city": city})
++            resp.raise_for_status()
++            return resp.json()
++        except:
++            time.sleep(2 ** attempt)
++    raise RuntimeError(f"forecast unavailable for {city}")

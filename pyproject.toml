@@ -1,0 +1,54 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pr-sentinel"
+version = "0.1.0"
+description = "AI pull-request reviewer: AST static analysis + Claude reasoning, orchestrated with LangGraph, posting inline GitHub review comments."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Udit Mishra" }]
+keywords = ["code-review", "github-action", "static-analysis", "llm", "langgraph", "sarif"]
+classifiers = [
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+    "anthropic>=0.40",
+    "fastapi>=0.110",
+    "httpx>=0.27",
+    "langgraph>=0.2",
+    "pydantic>=2.6",
+    "uvicorn>=0.29",
+]
+
+[project.urls]
+Homepage = "https://github.com/krishnakm143/pr-sentinel"
+Repository = "https://github.com/krishnakm143/pr-sentinel"
+Issues = "https://github.com/krishnakm143/pr-sentinel/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+prsentinel = "prsentinel.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/prsentinel"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+extend-exclude = ["data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["B008", "E501", "UP042"]

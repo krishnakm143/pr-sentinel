@@ -1,0 +1,11 @@
+diff --git a/ops/backup.py b/ops/backup.py
+new file mode 100644
+--- /dev/null
++++ b/ops/backup.py
+@@ -0,0 +1,6 @@
++import subprocess
++from pathlib import Path
++
++
++def backup(src: Path, dest: Path) -> None:
++    subprocess.run(f"tar czf {dest} {src}", shell=True, check=True)

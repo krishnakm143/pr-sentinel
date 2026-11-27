@@ -1,0 +1,316 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "01_user_search_sql",
+      "description": "New search endpoint builds SQL with an f-string.",
+      "patch": "cases/01_user_search_sql.patch",
+      "bugs": [
+        {
+          "file": "app/db/users.py",
+          "line": 14,
+          "category": "sql-injection"
+        }
+      ]
+    },
+    {
+      "id": "02_reports_sql_format",
+      "description": "Report queries assembled with .format() and % interpolation.",
+      "patch": "cases/02_reports_sql_format.patch",
+      "bugs": [
+        {
+          "file": "reports/queries.py",
+          "line": 14,
+          "category": "sql-injection"
+        },
+        {
+          "file": "reports/queries.py",
+          "line": 22,
+          "category": "sql-injection"
+        }
+      ]
+    },
+    {
+      "id": "03_safe_sql_params",
+      "description": "Clean: parameterised queries and non-SQL f-strings.",
+      "patch": "cases/03_safe_sql_params.patch",
+      "bugs": []
+    },
+    {
+      "id": "04_table_constant_fstring",
+      "description": "Clean (judgement call): only a module constant is interpolated.",
+      "patch": "cases/04_table_constant_fstring.patch",
+      "bugs": []
+    },
+    {
+      "id": "05_bare_except_sync",
+      "description": "Swallowing bare except added inside a class method (mid-class hunk).",
+      "patch": "cases/05_bare_except_sync.patch",
+      "bugs": [
+        {
+          "file": "sync/inventory.py",
+          "line": 17,
+          "category": "error-handling"
+        }
+      ]
+    },
+    {
+      "id": "06_retry_bare_except_timeout",
+      "description": "Retry helper with bare except and a requests call without timeout.",
+      "patch": "cases/06_retry_bare_except_timeout.patch",
+      "bugs": [
+        {
+          "file": "clients/weather.py",
+          "line": 11,
+          "category": "reliability"
+        },
+        {
+          "file": "clients/weather.py",
+          "line": 14,
+          "category": "error-handling"
+        }
+      ]
+    },
+    {
+      "id": "07_specific_except",
+      "description": "Clean: specific exceptions, logged and re-raised.",
+      "patch": "cases/07_specific_except.patch",
+      "bugs": []
+    },
+    {
+      "id": "08_mutable_defaults",
+      "description": "Mutable default arguments in list and keyword-only dict params.",
+      "patch": "cases/08_mutable_defaults.patch",
+      "bugs": [
+        {
+          "file": "cart/service.py",
+          "line": 10,
+          "category": "bug-risk"
+        },
+        {
+          "file": "cart/service.py",
+          "line": 15,
+          "category": "bug-risk"
+        }
+      ]
+    },
+    {
+      "id": "09_none_defaults",
+      "description": "Clean: None/tuple defaults.",
+      "patch": "cases/09_none_defaults.patch",
+      "bugs": []
+    },
+    {
+      "id": "10_settings_secrets",
+      "description": "API key and DB password hardcoded in settings.",
+      "patch": "cases/10_settings_secrets.patch",
+      "bugs": [
+        {
+          "file": "service/settings.py",
+          "line": 5,
+          "category": "hardcoded-secret"
+        },
+        {
+          "file": "service/settings.py",
+          "line": 6,
+          "category": "hardcoded-secret"
+        }
+      ]
+    },
+    {
+      "id": "11_yaml_client_secret",
+      "description": "OAuth client secret committed in a YAML config.",
+      "patch": "cases/11_yaml_client_secret.patch",
+      "bugs": [
+        {
+          "file": "deploy/oauth.yaml",
+          "line": 4,
+          "category": "hardcoded-secret"
+        }
+      ]
+    },
+    {
+      "id": "12_placeholder_secrets",
+      "description": "Clean: env lookups and obvious placeholders.",
+      "patch": "cases/12_placeholder_secrets.patch",
+      "bugs": []
+    },
+    {
+      "id": "13_test_fixture_token",
+      "description": "Clean (judgement call): opaque fixture token in a unit test.",
+      "patch": "cases/13_test_fixture_token.patch",
+      "bugs": []
+    },
+    {
+      "id": "14_eval_calculator",
+      "description": "Calculator endpoint evals user-provided expressions.",
+      "patch": "cases/14_eval_calculator.patch",
+      "bugs": [
+        {
+          "file": "api/calculator.py",
+          "line": 8,
+          "category": "code-injection"
+        }
+      ]
+    },
+    {
+      "id": "15_exec_plugins",
+      "description": "Plugin loader exec()s downloaded code; model.eval()/literal_eval are fine.",
+      "patch": "cases/15_exec_plugins.patch",
+      "bugs": [
+        {
+          "file": "plugins/loader.py",
+          "line": 5,
+          "category": "code-injection"
+        }
+      ]
+    },
+    {
+      "id": "16_shell_true_backup",
+      "description": "Backup job interpolates paths into a shell command.",
+      "patch": "cases/16_shell_true_backup.patch",
+      "bugs": [
+        {
+          "file": "ops/backup.py",
+          "line": 6,
+          "category": "command-injection"
+        }
+      ]
+    },
+    {
+      "id": "17_os_system_ping",
+      "description": "Health check shells out with os.system; list-form subprocess is fine.",
+      "patch": "cases/17_os_system_ping.patch",
+      "bugs": [
+        {
+          "file": "ops/health.py",
+          "line": 6,
+          "category": "command-injection"
+        }
+      ]
+    },
+    {
+      "id": "18_httpx_timeout_none",
+      "description": "Webhook notifier disables the httpx timeout; requests call has one.",
+      "patch": "cases/18_httpx_timeout_none.patch",
+      "bugs": [
+        {
+          "file": "notify/webhooks.py",
+          "line": 6,
+          "category": "reliability"
+        }
+      ]
+    },
+    {
+      "id": "19_session_no_timeout",
+      "description": "requests.Session().get without timeout (hard case).",
+      "patch": "cases/19_session_no_timeout.patch",
+      "bugs": [
+        {
+          "file": "clients/catalog.py",
+          "line": 10,
+          "category": "reliability"
+        }
+      ]
+    },
+    {
+      "id": "20_complex_pricing",
+      "description": "New pricing function with a deep if/elif tree.",
+      "patch": "cases/20_complex_pricing.patch",
+      "bugs": [
+        {
+          "file": "pricing/engine.py",
+          "line": 1,
+          "category": "complexity"
+        }
+      ]
+    },
+    {
+      "id": "21_docs_refactor",
+      "description": "Clean: rename + docstrings only.",
+      "patch": "cases/21_docs_refactor.patch",
+      "bugs": []
+    },
+    {
+      "id": "22_sql_augmented_concat",
+      "description": "Query extended with += and an f-string fragment (hard case).",
+      "patch": "cases/22_sql_augmented_concat.patch",
+      "bugs": [
+        {
+          "file": "orders/filters.py",
+          "line": 4,
+          "category": "sql-injection"
+        }
+      ]
+    },
+    {
+      "id": "23_issues_in_context_only",
+      "description": "Clean: pre-existing secret/bare except appear only as context.",
+      "patch": "cases/23_issues_in_context_only.patch",
+      "bugs": []
+    },
+    {
+      "id": "24_multi_file_service",
+      "description": "Two files: handler with bare except + SQL, util with mutable default.",
+      "patch": "cases/24_multi_file_service.patch",
+      "bugs": [
+        {
+          "file": "svc/handlers.py",
+          "line": 15,
+          "category": "sql-injection"
+        },
+        {
+          "file": "svc/handlers.py",
+          "line": 16,
+          "category": "error-handling"
+        },
+        {
+          "file": "svc/util.py",
+          "line": 1,
+          "category": "bug-risk"
+        }
+      ]
+    },
+    {
+      "id": "25_partial_hunk_else",
+      "description": "Changes deep inside an else-branch (hunk starts mid-block).",
+      "patch": "cases/25_partial_hunk_else.patch",
+      "bugs": [
+        {
+          "file": "ops/deploy.py",
+          "line": 13,
+          "category": "code-injection"
+        },
+        {
+          "file": "ops/deploy.py",
+          "line": 14,
+          "category": "command-injection"
+        }
+      ]
+    },
+    {
+      "id": "26_from_import_post",
+      "description": "`from requests import post` call without timeout.",
+      "patch": "cases/26_from_import_post.patch",
+      "bugs": [
+        {
+          "file": "clients/audit.py",
+          "line": 7,
+          "category": "reliability"
+        }
+      ]
+    },
+    {
+      "id": "27_complexity_grows",
+      "description": "Existing function crosses the complexity budget; def line not in the hunk.",
+      "patch": "cases/27_complexity_grows.patch",
+      "bugs": [
+        {
+          "file": "ingest/records.py",
+          "line": 15,
+          "category": "complexity"
+        }
+      ]
+    }
+  ]
+}

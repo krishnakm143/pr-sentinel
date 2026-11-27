@@ -1,0 +1,12 @@
+diff --git a/clients/audit.py b/clients/audit.py
+new file mode 100644
+--- /dev/null
++++ b/clients/audit.py
+@@ -0,0 +1,7 @@
++from requests import post
++
++AUDIT_URL = "https://audit.internal.example/events"
++
++
++def record(event: dict) -> None:
++    post(AUDIT_URL, json=event)

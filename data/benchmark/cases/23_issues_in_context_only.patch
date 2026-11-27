@@ -1,0 +1,11 @@
+diff --git a/legacy/jobs.py b/legacy/jobs.py
+--- a/legacy/jobs.py
++++ b/legacy/jobs.py
+@@ -2,6 +2,7 @@
+ 
+ 
+ def run_job(job):
++    job.started = True
+     try:
+         job.execute()
+     except:

@@ -1,0 +1,16 @@
+diff --git a/notify/webhooks.py b/notify/webhooks.py
+new file mode 100644
+--- /dev/null
++++ b/notify/webhooks.py
+@@ -0,0 +1,11 @@
++import httpx
++import requests
++
++
++def notify(url: str, event: dict) -> int:
++    resp = httpx.post(url, json=event, timeout=None)
++    return resp.status_code
++
++
++def ping(url: str) -> bool:
++    return requests.get(url, timeout=5).ok

@@ -1,0 +1,7 @@
+import os
+
+DEBUG = os.getenv("DEBUG", "0") == "1"
+DATABASE_URL = os.environ["DATABASE_URL"]
+PAYMENTS_API_KEY = "ECcNQf2suOoOOsgAwpIYiIP9K2zzSxxnF1eKUpTX"
+DB_PASSWORD = "Pr0d-Kq7!vX2m#2026"
+REQUEST_TIMEOUT = 10
