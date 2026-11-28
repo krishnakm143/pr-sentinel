@@ -7,6 +7,8 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![SARIF](https://img.shields.io/badge/output-SARIF%202.1.0-orange.svg)](https://docs.oasis-open.org/sarif/sarif/v2.1.0/)
 
+> **LLM providers:** set `GROQ_API_KEY` (free tier, `openai/gpt-oss-120b`, used first) or `ANTHROPIC_API_KEY` (Claude). `LLM_PROVIDER` picks one, `LLM_OFFLINE=1` forces offline. The Claude instructions below apply to either key.
+
 ## Why this matters
 
 LLM-only reviewers are noisy: they hallucinate line numbers, repeat style nits, and miss the boring-but-critical

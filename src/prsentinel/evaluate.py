@@ -1,7 +1,7 @@
 """Benchmark evaluator: precision / recall / F1 per category on labelled synthetic PRs.
 
     python -m prsentinel.evaluate                      # offline, diff-only + full-file context
-    python -m prsentinel.evaluate --live               # use Claude if ANTHROPIC_API_KEY is set
+    python -m prsentinel.evaluate --live               # use the LLM if GROQ_API_KEY / ANTHROPIC_API_KEY is set
     python -m prsentinel.evaluate --json results.json
 
 A prediction matches a label when file and category agree and the line is within
@@ -129,7 +129,7 @@ def format_report(r: Report) -> str:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Evaluate PR Sentinel on the labelled benchmark.")
     ap.add_argument("--bench", type=Path, default=DEFAULT_BENCH)
-    ap.add_argument("--live", action="store_true", help="use Claude when ANTHROPIC_API_KEY is set")
+    ap.add_argument("--live", action="store_true", help="use the LLM when GROQ_API_KEY or ANTHROPIC_API_KEY is set")
     ap.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE)
     ap.add_argument("--json", type=Path, help="write results JSON here")
     args = ap.parse_args(argv)
