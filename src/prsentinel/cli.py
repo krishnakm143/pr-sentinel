@@ -21,7 +21,12 @@ def _cmd_review(args: argparse.Namespace) -> int:
     from .llm import LLMClient
     from .pipeline import run_review
 
-    diff = sys.stdin.read() if args.diff == "-" else Path(args.diff).read_text(encoding="utf-8")
+    try:  # diffs may contain non-UTF-8 bytes (legacy encodings, binary-ish files): never crash on them
+        raw = sys.stdin.buffer.read() if args.diff == "-" else Path(args.diff).read_bytes()
+    except OSError as exc:
+        print(f"prsentinel: cannot read diff: {exc}", file=sys.stderr)
+        return 2
+    diff = raw.decode("utf-8", errors="replace")
     llm = LLMClient(offline=True) if args.offline else LLMClient()
     result, outputs = run_review(
         diff, llm=llm, repo_root=args.repo, min_confidence=args.min_confidence,
@@ -69,6 +74,16 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _unit_interval(value: str) -> float:
+    try:
+        v = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a number") from None
+    if not 0.0 <= v <= 1.0:
+        raise argparse.ArgumentTypeError(f"{value} is not between 0 and 1")
+    return v
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="prsentinel", description="AI pull-request reviewer.")
     ap.add_argument("-v", "--verbose", action="store_true")
@@ -78,7 +93,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--diff", required=True, help="path to .patch/.diff file, or - for stdin")
     r.add_argument("--format", choices=["sarif", "md", "json"], default="md")
     r.add_argument("--repo", help="repository root with post-change files (enables full-file context)")
-    r.add_argument("--min-confidence", type=float, default=0.5)
+    r.add_argument("--min-confidence", type=_unit_interval, default=0.5)
     r.add_argument("--output", "-o", help="write report to this file instead of stdout")
     r.add_argument("--fail-on", choices=[s.value for s in Severity], help="exit 1 if a finding is at least this severe")
     r.add_argument("--offline", action="store_true", help="force the heuristic reviewer even if an API key is set")
