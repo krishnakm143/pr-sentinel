@@ -73,6 +73,7 @@ class ReviewState(TypedDict, total=False):
     retried_files: Annotated[list[str], operator.add]
     verified: list[Finding]
     suppressed: int
+    injected_files: list[str]
     # outputs
     result: ReviewResult
     outputs: dict[str, str]
@@ -159,18 +160,24 @@ def verify_node(state: ReviewState) -> dict:
     verified: list[Finding] = []
     retry: list[str] = []
     suppressed = 0
+    injected: list[str] = []
     for path, lf in state["loaded"].items():
         added = lf.patch.added_lines
         static = state["static"].get(path, [])
         llm_found = state.get("llm_findings", {}).get(path, [])
         valid_llm = [f for f in llm_found if _valid(f, added, min_conf)]
         suppressed += sum(1 for f in llm_found if f.line in added and is_suppressed(added[f.line]))
+        # The diff tries to talk to the reviewer: the LLM's verdict on this file may be compromised, so it is
+        # not allowed to down-weight deterministic findings (it can still add its own).
+        is_injected = any(f.category == "prompt-injection" for f in static)
+        if is_injected:
+            injected.append(path)
         if state["llm_fallback"].get(path, True):
             candidates = valid_llm  # fallback == static findings
         else:
             # Live LLM is the verifier: unconfirmed static findings keep a reduced confidence.
             penalised = [
-                f if _confirmed(f, llm_found)
+                f if _confirmed(f, llm_found) or is_injected
                 else f.model_copy(update={"confidence": round(f.confidence * UNCONFIRMED_PENALTY, 3)})
                 for f in static
             ]
@@ -180,7 +187,7 @@ def verify_node(state: ReviewState) -> dict:
                     and path not in state.get("retried_files", [])):
                 retry.append(path)
         verified.extend(candidates)
-    return {"verified": verified, "retry_files": retry, "suppressed": suppressed}
+    return {"verified": verified, "retry_files": retry, "suppressed": suppressed, "injected_files": injected}
 
 
 def route_after_verify(state: ReviewState) -> str:
@@ -197,7 +204,10 @@ def rank_dedupe_node(state: ReviewState) -> dict:
     dropped = sum(1 for f in static_all if (f.file, f.category, f.line) not in kept_keys
                   and f.confidence < min_conf)
     llm: LLMClient = state["llm"]
-    live_summaries = [s for p, s in state.get("summaries", {}).items() if not state["llm_fallback"].get(p, True)]
+    injected = set(state.get("injected_files", []))
+    # A model summary of a file that tried to steer the reviewer is not posted verbatim.
+    live_summaries = [s for p, s in state.get("summaries", {}).items()
+                      if not state["llm_fallback"].get(p, True) and p not in injected]
     result = ReviewResult(
         findings=final,
         summary=" ".join(live_summaries) if live_summaries else summarize(final, len(state["loaded"])),

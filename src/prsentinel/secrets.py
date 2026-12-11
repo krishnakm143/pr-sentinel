@@ -82,3 +82,13 @@ def scan_line(line: str) -> SecretHit | None:
     if len(value) >= 16 and ent >= 3.5:
         return SecretHit("high-entropy credential", _preview(value), min(0.55 + ent / 15, 0.92))
     return None
+
+
+def redact_line(line: str) -> str:
+    """Replace credential values with a placeholder before the line leaves the machine (LLM prompt)."""
+    for kind, pattern in PROVIDER_PATTERNS:
+        line = pattern.sub(f"<redacted {kind}>", line)
+    m = ASSIGN_RE.search(line[:MAX_SCAN_CHARS])
+    if m and scan_line(line):
+        line = line[:m.start("value")] + "<redacted>" + line[m.end("value"):]
+    return line

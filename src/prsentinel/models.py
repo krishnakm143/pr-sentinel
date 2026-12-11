@@ -34,6 +34,8 @@ STATIC_CATEGORIES = (
     "reliability",
     "complexity",
 )
+# Reported by the static pass (PRS601) but not part of the labelled benchmark.
+EXTRA_STATIC_CATEGORIES = ("prompt-injection",)
 # Extra categories only the LLM pass is expected to emit.
 LLM_ONLY_CATEGORIES = ("logic", "security", "performance", "maintainability")
 
@@ -46,6 +48,7 @@ CategoryLiteral = Literal[
     "hardcoded-secret",
     "reliability",
     "complexity",
+    "prompt-injection",
     "logic",
     "security",
     "performance",

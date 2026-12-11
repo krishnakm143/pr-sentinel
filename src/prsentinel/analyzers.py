@@ -12,6 +12,7 @@ import contextlib
 import re
 from dataclasses import dataclass
 
+from .injection import scan_injection
 from .models import Finding, Severity
 from .secrets import MAX_SCAN_CHARS, scan_line
 from .source import LoadedFile, ParsedUnit
@@ -42,6 +43,8 @@ RULES: dict[str, dict[str, str]] = {
                "description": "HTTP call can hang forever without a timeout."},
     "PRS501": {"name": "high-cyclomatic-complexity", "category": "complexity",
                "description": "Function exceeds the cyclomatic-complexity budget."},
+    "PRS601": {"name": "prompt-injection", "category": "prompt-injection",
+               "description": "Text in the change addresses an AI reviewer and tries to change its instructions."},
 }
 
 
@@ -352,7 +355,10 @@ RULE_FIXES = {
     "PRS301": "Load the secret from the environment or a secret manager and rotate the leaked value.",
     "PRS401": "Pass `timeout=` (seconds) and handle the timeout exception.",
     "PRS501": "Split the function into smaller helpers.",
+    "PRS601": "Remove the instruction-like text. If it is deliberate test data, keep it in a fixture and add "
+              "`# prsentinel: ignore` to the line.",
 }
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|fixtures?|testdata)/|(^|/)test_[^/]*$|_test\.py$")
 
 
 def _to_finding(path: str, line: int, raw: Raw) -> Finding:
@@ -400,6 +406,17 @@ def analyze_file(lf: LoadedFile) -> list[Finding]:
                 category="hardcoded-secret", rule_id="PRS301", confidence=round(hit.confidence, 3),
                 message=f"Possible {hit.kind} committed to source (`{hit.value_preview}`).",
                 suggested_fix=RULE_FIXES["PRS301"], sources=["static"],
+            ))
+        inj = scan_injection(text)
+        if inj:
+            in_tests = bool(TEST_PATH_RE.search(patch.path))  # injection strings are legitimate test data
+            findings.append(Finding(
+                file=patch.path, line=n, severity=Severity.MEDIUM if in_tests else Severity.HIGH,
+                category="prompt-injection", rule_id="PRS601",
+                confidence=round(inj.confidence * (0.7 if in_tests else 1.0), 3),
+                message=f"Possible prompt injection ({inj.kind}): this text is addressed to an AI reviewer. "
+                        "PR Sentinel does not follow it, but a human should check why it is in the change.",
+                suggested_fix=RULE_FIXES["PRS601"], sources=["static"],
             ))
     # Per-hunk units can overlap; collapse exact duplicates.
     uniq: dict[tuple[str, int, str], Finding] = {}
