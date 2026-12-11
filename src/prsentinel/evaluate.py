@@ -166,6 +166,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--live", action="store_true", help="use the LLM when GROQ_API_KEY or ANTHROPIC_API_KEY is set")
     ap.add_argument("--min-confidence", type=float, default=DEFAULT_MIN_CONFIDENCE)
     ap.add_argument("--json", type=Path, help="write results JSON here")
+    ap.add_argument("--min-f1", type=float, default=None,
+                    help="exit 1 if overall F1 in either mode drops below this, or any suggestion fails to apply")
     args = ap.parse_args(argv)
     llm = LLMClient() if args.live else LLMClient(offline=True)
     reports = [evaluate(args.bench, use_repo=False, llm=llm, min_confidence=args.min_confidence),
@@ -173,6 +175,14 @@ def main(argv: list[str] | None = None) -> int:
     print("\n\n".join(format_report(r) for r in reports))
     if args.json:
         args.json.write_text(json.dumps([r.as_dict() for r in reports], indent=2) + "\n")
+    if args.min_f1 is not None:
+        failed = [f"{r.mode}: F1 {r.overall.f1:.3f} < {args.min_f1}" for r in reports if r.overall.f1 < args.min_f1]
+        failed += [f"{r.mode}: {r.suggestions_offered - r.suggestions_valid} suggestion(s) do not apply cleanly"
+                   for r in reports if r.suggestions_valid < r.suggestions_offered]
+        if failed:
+            print("\nEVAL GATE FAILED: " + "; ".join(failed))
+            return 1
+        print(f"\neval gate passed (min F1 {args.min_f1}, all suggestions valid)")
     return 0
 
 
