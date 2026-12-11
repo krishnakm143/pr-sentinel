@@ -10,7 +10,8 @@ Provider order (first match wins):
 Every call site passes a `fallback` callable that produces the same Pydantic type from heuristics, so a
 network error, rate limit or schema drift degrades to the offline answer instead of crashing.
 Keys are read from the environment or a `.env` file in the working directory or a parent directory
-(never commit it).
+(never commit it). Only the keys in `DOTENV_KEYS` are taken from `.env`, and none inside GitHub Actions,
+where the working directory is the pull request's own checkout.
 """
 from __future__ import annotations
 
@@ -35,8 +36,20 @@ GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 ANTHROPIC_DEFAULT_MODEL = "claude-opus-5-5"
 
 
+# Settings this tool reads. Anything else in a .env (ANTHROPIC_BASE_URL, HTTPS_PROXY, SSL_CERT_FILE, ...) could
+# redirect API keys or the GitHub token to another host, so it is never imported from a file.
+DOTENV_KEYS = frozenset({"GROQ_API_KEY", "ANTHROPIC_API_KEY", "LLM_PROVIDER", "LLM_MODEL", "LLM_OFFLINE",
+                         "GITHUB_TOKEN", "GITHUB_WEBHOOK_SECRET"})
+
+
 def load_dotenv(start: Path | None = None) -> None:
-    """Load KEY=VALUE lines from the nearest .env (cwd upwards) without overriding real env vars."""
+    """Load allow-listed KEY=VALUE lines from the nearest .env (cwd upwards) without overriding real env vars.
+
+    Skipped entirely in GitHub Actions: there the cwd is the PR checkout, so a `.env` in the PR is
+    attacker-controlled.
+    """
+    if os.getenv("GITHUB_ACTIONS", "").lower() == "true":
+        return
     here = (start or Path.cwd()).resolve()
     for d in (here, *here.parents):
         f = d / ".env"
@@ -45,7 +58,9 @@ def load_dotenv(start: Path | None = None) -> None:
                 line = line.strip()
                 if line and not line.startswith("#") and "=" in line:
                     k, v = line.split("=", 1)
-                    os.environ.setdefault(k.strip(), v.strip().strip("'\""))
+                    k = k.strip().removeprefix("export ").strip()
+                    if k in DOTENV_KEYS:
+                        os.environ.setdefault(k, v.strip().strip("'\""))
             return
 
 

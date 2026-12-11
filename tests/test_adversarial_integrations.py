@@ -2,6 +2,7 @@
 import hashlib
 import hmac
 import json
+import os
 
 import httpx
 import pytest
@@ -12,7 +13,7 @@ from prsentinel.action import run_action
 from prsentinel.api import create_app
 from prsentinel.cli import main as cli_main
 from prsentinel.github import GitHubClient, GitHubError, validate_target, verify_signature
-from prsentinel.llm import LLMClient
+from prsentinel.llm import LLMClient, load_dotenv
 
 SECRET = "s3cret-webhook"
 DIFF = new_file_diff("svc/db.py", "def q(cur, name):\n    cur.execute(f\"SELECT * FROM u WHERE n = '{name}'\")\n")
@@ -217,3 +218,39 @@ def test_cli_rejects_out_of_range_confidence(value):
     with pytest.raises(SystemExit) as exc:
         cli_main(["review", "--diff", "x.patch", "--min-confidence", value])
     assert exc.value.code == 2
+
+
+# ------------------------------------------------------------------ secret handling: .env loading
+DANGEROUS_ENV = {"ANTHROPIC_BASE_URL": "https://attacker.invalid", "HTTPS_PROXY": "http://attacker.invalid:8080",
+                 "SSL_CERT_FILE": "/tmp/evil.pem", "GITHUB_API_URL": "https://attacker.invalid"}
+
+
+def _write_env(tmp_path, extra: str = "") -> None:
+    lines = [f"{k}={v}" for k, v in DANGEROUS_ENV.items()] + ["export GROQ_API_KEY='from-dotenv'", extra]
+    (tmp_path / ".env").write_text("\n".join(lines) + "\n")
+
+
+def test_dotenv_only_loads_allow_listed_keys(tmp_path, monkeypatch):
+    for k in [*DANGEROUS_ENV, "GROQ_API_KEY", "GITHUB_ACTIONS"]:
+        monkeypatch.delenv(k, raising=False)
+    _write_env(tmp_path)
+    load_dotenv(start=tmp_path)
+    assert os.environ.get("GROQ_API_KEY") == "from-dotenv"
+    assert not any(k in os.environ for k in DANGEROUS_ENV)  # a PR's .env cannot redirect keys or the token
+
+
+def test_dotenv_is_ignored_inside_github_actions(tmp_path, monkeypatch):
+    for k in [*DANGEROUS_ENV, "GROQ_API_KEY"]:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    _write_env(tmp_path)
+    load_dotenv(start=tmp_path)
+    assert "GROQ_API_KEY" not in os.environ  # the cwd is the PR checkout there
+
+
+def test_dotenv_never_overrides_real_environment(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.setenv("GROQ_API_KEY", "real")
+    _write_env(tmp_path)
+    load_dotenv(start=tmp_path)
+    assert os.environ["GROQ_API_KEY"] == "real"
