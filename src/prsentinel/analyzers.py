@@ -8,11 +8,12 @@ the function), so reviewers are never nagged about code they did not touch.
 from __future__ import annotations
 
 import ast
+import contextlib
 import re
 from dataclasses import dataclass
 
 from .models import Finding, Severity
-from .secrets import scan_line
+from .secrets import MAX_SCAN_CHARS, scan_line
 from .source import LoadedFile, ParsedUnit
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
@@ -72,21 +73,25 @@ def _str_leaves(node: ast.AST) -> tuple[list[str], list[ast.AST]]:
     return ([s], []) if s is not None else ([], [node])
 
 
+def _looks_like_sql(text: str) -> bool:
+    return bool(SQL_RE.search(text[:MAX_SCAN_CHARS]))  # `.+` in SQL_RE is quadratic on huge literals
+
+
 def sql_formatting(node: ast.AST) -> tuple[bool, list[ast.AST]]:
     """Is `node` an SQL string assembled from runtime values? Returns (hit, interpolated exprs)."""
     if isinstance(node, ast.JoinedStr):
         consts = "".join(_const_str(v) or " x " for v in node.values)
         exprs = [v.value for v in node.values if isinstance(v, ast.FormattedValue)]
-        return bool(exprs) and bool(SQL_RE.search(consts)), exprs
+        return bool(exprs) and _looks_like_sql(consts), exprs
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
         s = _const_str(node.left)
-        return bool(s and SQL_RE.search(s)), [node.right]
+        return bool(s and _looks_like_sql(s)), [node.right]
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         consts, others = _str_leaves(node)
-        return bool(others) and bool(SQL_RE.search(" x ".join(consts))), others
+        return bool(others) and _looks_like_sql(" x ".join(consts)), others
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
         s = _const_str(node.func.value)
-        return bool(s and SQL_RE.search(s)), list(node.args) + [k.value for k in node.keywords]
+        return bool(s and _looks_like_sql(s)), list(node.args) + [k.value for k in node.keywords]
     return False, []
 
 
@@ -326,7 +331,8 @@ REQUESTS_NO_TIMEOUT = re.compile(r"\brequests\.(get|post|put|patch|delete|head|r
 def _regex_findings(lf: LoadedFile) -> list[Raw]:
     out: list[Raw] = []
     for h in lf.unparsed_hunks:
-        for n, text in h.added.items():
+        for n, full in h.added.items():
+            text = full[:MAX_SCAN_CHARS]
             for rule, pat, sev, msg, conf in REGEX_RULES:
                 if pat.search(text):
                     out.append(Raw(n, rule, sev, msg + " (detected without full parse context)",
@@ -359,7 +365,8 @@ def _to_finding(path: str, line: int, raw: Raw) -> Finding:
 
 def _unit_findings(path: str, unit: ParsedUnit, added: dict[int, str]) -> list[Finding]:
     rules = _AstRules(unit.tree)
-    rules.visit(unit.tree)
+    with contextlib.suppress(RecursionError):  # pathologically deep AST: keep what was found, never crash
+        rules.visit(unit.tree)
     out: list[Finding] = []
     for raw in rules.out:
         if raw.end_line is not None:  # function-scoped: anchor to def line or first changed line
