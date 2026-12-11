@@ -29,14 +29,23 @@ def _merge(a: Finding, b: Finding) -> Finding:
 
 
 def deduplicate(findings: list[Finding]) -> list[Finding]:
+    """Merge duplicates. Same result as comparing every pair, but indexed by (file, category, line): O(n)."""
     merged: list[Finding] = []
+    index: dict[tuple[str, str, int], list[int]] = {}  # (file, category, line) -> positions in `merged`
     for f in sorted(findings, key=lambda x: (x.file, x.category, x.line)):
-        for i, m in enumerate(merged):
+        candidates = sorted(
+            i for d in range(-LINE_WINDOW, LINE_WINDOW + 1) for i in index.get((f.file, f.category, f.line + d), [])
+        )
+        for i in candidates:  # first match in insertion order, exactly like the pairwise scan
+            m = merged[i]
             window = 0 if set(m.sources) == set(f.sources) else LINE_WINDOW  # adjacent same-source hits are distinct
-            if m.file == f.file and m.category == f.category and abs(m.line - f.line) <= window:
+            if abs(m.line - f.line) <= window:
+                index[(m.file, m.category, m.line)].remove(i)
                 merged[i] = _merge(m, f)
+                index.setdefault((m.file, m.category, merged[i].line), []).append(i)
                 break
         else:
+            index.setdefault((f.file, f.category, f.line), []).append(len(merged))
             merged.append(f)
     return merged
 
