@@ -10,14 +10,18 @@ A prediction matches a label when file and category agree and the line is within
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .analyzers import analyze_file
+from .diff import parse_diff
 from .llm import LLMClient
-from .models import STATIC_CATEGORIES
+from .models import STATIC_CATEGORIES, Finding
 from .pipeline import DEFAULT_MIN_CONFIDENCE, review_diff
+from .source import PARSE_ERRORS, load_file
 
 LINE_TOLERANCE = 1
 DEFAULT_BENCH = Path(__file__).resolve().parents[2] / "data" / "benchmark"
@@ -56,6 +60,9 @@ class Report:
     errors: list[dict] = field(default_factory=list)
     ms_per_diff: float = 0.0
     llm_mode: str = ""
+    suggestions_offered: int = 0
+    suggestions_on_tp: int = 0
+    suggestions_valid: int = 0  # applied to the post-change file: still parses and the rule no longer fires
 
     @property
     def overall(self) -> Counts:
@@ -71,7 +78,27 @@ class Report:
             "per_category": {k: v.as_dict() for k, v in sorted(self.per_category.items())},
             "clean_cases": self.clean_cases, "clean_cases_flagged": self.clean_cases_flagged,
             "ms_per_diff": round(self.ms_per_diff, 2), "errors": self.errors,
+            "suggestions": {"offered": self.suggestions_offered, "on_true_positives": self.suggestions_on_tp,
+                            "valid_after_apply": self.suggestions_valid},
         }
+
+
+def suggestion_is_valid(f: Finding, post_change: str) -> bool:
+    """Apply `f.suggestion` to the post-change file; valid if it still parses and `f.rule_id` is gone there."""
+    lines = post_change.splitlines()
+    if f.suggestion is None or not 1 <= f.line <= len(lines):
+        return False
+    lines[f.line - 1] = f.suggestion
+    patched = "\n".join(lines) + "\n"
+    if f.file.endswith(".py"):
+        try:
+            ast.parse(patched)
+        except PARSE_ERRORS:
+            return False
+    body = "".join("+" + ln + "\n" for ln in lines)
+    diff = f"--- /dev/null\n+++ b/{f.file}\n@@ -0,0 +1,{len(lines)} @@\n{body}"
+    after = analyze_file(load_file(parse_diff(diff)[0]))
+    return not any(g.rule_id == f.rule_id and g.line == f.line for g in after)
 
 
 def evaluate(bench_dir: Path = DEFAULT_BENCH, use_repo: bool = False, llm: LLMClient | None = None,
@@ -96,6 +123,11 @@ def evaluate(bench_dir: Path = DEFAULT_BENCH, use_repo: bool = False, llm: LLMCl
             counts = report.per_category.setdefault(f.category, Counts())
             hit = next((lb for lb in unmatched if lb["file"] == f.file and lb["category"] == f.category
                         and abs(lb["line"] - f.line) <= LINE_TOLERANCE), None)
+            if f.suggestion is not None:
+                report.suggestions_offered += 1
+                report.suggestions_on_tp += hit is not None
+                post = bench_dir / "repo" / case["id"] / f.file
+                report.suggestions_valid += post.is_file() and suggestion_is_valid(f, post.read_text())
             if hit:
                 unmatched.remove(hit)
                 counts.tp += 1
@@ -120,7 +152,9 @@ def format_report(r: Report) -> str:
     rows += ["-" * 54,
              f"{'OVERALL (micro)':<18}{o.tp:>4}{o.fp:>4}{o.fn:>4}{o.precision:>8.2f}{o.recall:>8.2f}{o.f1:>8.2f}",
              f"clean PRs with any finding: {r.clean_cases_flagged}/{r.clean_cases}   "
-             f"latency: {r.ms_per_diff:.1f} ms/diff"]
+             f"latency: {r.ms_per_diff:.1f} ms/diff",
+             f"suggested changes: {r.suggestions_offered} offered ({r.suggestions_on_tp} on true positives), "
+             f"{r.suggestions_valid}/{r.suggestions_offered} valid after apply (file parses, finding gone)"]
     if r.errors:
         rows.append("errors: " + "; ".join(f"{e['type']} {e['case']}:{e['line']} {e['category']}" for e in r.errors))
     return "\n".join(rows)

@@ -22,9 +22,12 @@ def _merge(a: Finding, b: Finding) -> Finding:
     # Prefer the static rule id (stable for SARIF) and the more specific fix text.
     rule = a.rule_id if "static" in a.sources else b.rule_id
     fix = max((a.suggested_fix, b.suggested_fix), key=len)
+    anchor = keep if "static" in keep.sources else other
+    # A suggestion replaces one specific line: keep it only if it belongs to the line we anchor to.
+    suggestion = next((x.suggestion for x in (anchor, keep, other) if x.suggestion and x.line == anchor.line), None)
     return keep.model_copy(update={
         "confidence": round(min(conf, 0.99), 3), "sources": sources, "rule_id": rule, "suggested_fix": fix,
-        "line": (keep if "static" in keep.sources else other).line,
+        "line": anchor.line, "suggestion": suggestion,
     })
 
 

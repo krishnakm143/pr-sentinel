@@ -16,6 +16,7 @@ from .injection import scan_injection
 from .models import Finding, Severity
 from .secrets import MAX_SCAN_CHARS, scan_line
 from .source import LoadedFile, ParsedUnit
+from .suggestions import attach_suggestions, module_imports_os
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
 SQL_SINKS = {"execute", "executemany", "executescript", "raw", "read_sql", "read_sql_query", "text"}
@@ -424,4 +425,5 @@ def analyze_file(lf: LoadedFile) -> list[Finding]:
         k = (f.file, f.line, f.rule_id)
         if k not in uniq or uniq[k].confidence < f.confidence:
             uniq[k] = f
-    return list(uniq.values())
+    imports_os = patch.is_python and module_imports_os([u.tree for u in lf.units])
+    return attach_suggestions(list(uniq.values()), added, imports_os)

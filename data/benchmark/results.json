@@ -78,7 +78,7 @@
     },
     "clean_cases": 8,
     "clean_cases_flagged": 2,
-    "ms_per_diff": 4.72,
+    "ms_per_diff": 3.16,
     "errors": [
       {
         "case": "04_table_constant_fstring",
@@ -115,7 +115,12 @@
         "line": 15,
         "category": "complexity"
       }
-    ]
+    ],
+    "suggestions": {
+      "offered": 6,
+      "on_true_positives": 6,
+      "valid_after_apply": 6
+    }
   },
   {
     "mode": "full-file",
@@ -196,7 +201,7 @@
     },
     "clean_cases": 8,
     "clean_cases_flagged": 2,
-    "ms_per_diff": 4.5,
+    "ms_per_diff": 3.19,
     "errors": [
       {
         "case": "04_table_constant_fstring",
@@ -226,6 +231,11 @@
         "line": 4,
         "category": "sql-injection"
       }
-    ]
+    ],
+    "suggestions": {
+      "offered": 8,
+      "on_true_positives": 8,
+      "valid_after_apply": 8
+    }
   }
 ]

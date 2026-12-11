@@ -68,6 +68,8 @@ class Finding(BaseModel):
     confidence: float = Field(0.8, ge=0.0, le=1.0)
     rule_id: str = "PRS000"
     sources: list[str] = Field(default_factory=lambda: ["static"])
+    # Replacement for the whole commented line (rendered as a GitHub ```suggestion block), if one is safe.
+    suggestion: str | None = None
 
     @property
     def score(self) -> float:

@@ -91,16 +91,17 @@ def llm_review_file(
         fallback=lambda: _static_fallback(path, hints),
     )
     used_fallback = llm.stats.fallbacks > fallbacks_before
+    if used_fallback:  # the heuristic answer *is* the static findings: return them as-is (keeps suggestions)
+        return [h for h in hints if h.line in allowed_lines], review.summary, True
     by_line_rule = {(h.line, h.category): h.rule_id for h in hints}
     out: list[Finding] = []
     for f in review.findings:
         if f.line not in allowed_lines:  # hallucinated or unchanged line: GitHub would reject it anyway
             continue
         rule = by_line_rule.get((f.line, f.category)) or CATEGORY_RULE.get(f.category, "PRS900")
-        clean = (lambda t: t) if used_fallback else sanitize_llm_text
         out.append(Finding(
-            file=path, line=f.line, severity=Severity(f.severity), category=f.category, message=clean(f.message),
-            suggested_fix=clean(f.suggested_fix), confidence=_clamp(f.confidence), rule_id=rule,
-            sources=["static"] if used_fallback else ["llm"],
+            file=path, line=f.line, severity=Severity(f.severity), category=f.category,
+            message=sanitize_llm_text(f.message), suggested_fix=sanitize_llm_text(f.suggested_fix),
+            confidence=_clamp(f.confidence), rule_id=rule, sources=["llm"],
         ))
-    return out, review.summary if used_fallback else sanitize_llm_text(review.summary), used_fallback
+    return out, sanitize_llm_text(review.summary), False
