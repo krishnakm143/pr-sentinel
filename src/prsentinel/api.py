@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 
 from . import __version__
 from .formatters import to_github_review
-from .github import GitHubClient, GitHubError, verify_signature
+from .github import MAX_DIFF_BYTES, DiffTooLarge, GitHubClient, GitHubError, validate_target, verify_signature
 from .graph import mermaid
 from .llm import LLMClient
 from .models import Finding
@@ -22,7 +22,7 @@ from .pipeline import DEFAULT_MIN_CONFIDENCE, review_diff, run_review
 
 log = logging.getLogger(__name__)
 REVIEW_ACTIONS = {"opened", "synchronize", "reopened", "ready_for_review"}
-MAX_DIFF_BYTES = 2_000_000
+MAX_WEBHOOK_BYTES = 25 * 1024 * 1024  # GitHub caps webhook payloads at 25 MB
 
 
 class ReviewRequest(BaseModel):
@@ -93,18 +93,41 @@ def create_app(
     async def webhook(request: Request) -> dict:
         if not secret:
             raise HTTPException(503, "webhook secret not configured")
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_WEBHOOK_BYTES:
+            raise HTTPException(413, "payload too large")
         body = await request.body()
+        if len(body) > MAX_WEBHOOK_BYTES:
+            raise HTTPException(413, "payload too large")
+        # Authenticate before touching the payload: unsigned input never reaches the JSON parser.
         if not verify_signature(secret, body, request.headers.get("X-Hub-Signature-256")):
             raise HTTPException(401, "invalid signature")
         event = request.headers.get("X-GitHub-Event", "")
-        payload = json.loads(body or b"{}")
+        delivery = request.headers.get("X-GitHub-Delivery", "-")
+        try:
+            payload = json.loads(body) if body else {}
+        except (ValueError, UnicodeDecodeError) as exc:
+            raise HTTPException(400, "body is not valid JSON") from exc
+        if not isinstance(payload, dict):
+            raise HTTPException(400, "payload must be a JSON object")
         if event == "ping":
             return {"status": "pong"}
-        if event != "pull_request" or payload.get("action") not in REVIEW_ACTIONS:
-            return {"status": "ignored", "event": event, "action": payload.get("action")}
-        pr = payload["pull_request"]
-        repo = payload["repository"]["full_name"]
-        number = int(pr["number"])
+        action = payload.get("action")
+        if not isinstance(action, str):
+            action = None
+        if event != "pull_request" or action not in REVIEW_ACTIONS:
+            return {"status": "ignored", "event": event, "action": action}
+        pr = payload.get("pull_request")
+        repository = payload.get("repository")
+        try:
+            if not isinstance(pr, dict) or not isinstance(repository, dict):
+                raise GitHubError("missing pull_request or repository object")
+            repo, number = validate_target(repository.get("full_name"), pr.get("number"))
+        except GitHubError as exc:
+            log.warning("delivery %s: malformed pull_request payload: %s", delivery, exc)
+            raise HTTPException(400, "malformed pull_request payload") from exc
+        head = pr.get("head")
+        head_sha = head.get("sha") if isinstance(head, dict) and isinstance(head.get("sha"), str) else None
         if not token:
             return {"status": "accepted", "detail": "no GITHUB_TOKEN configured; review not posted",
                     "repository": repo, "pull_request": number}
@@ -113,15 +136,19 @@ def create_app(
             with GitHubClient(token=token, transport=github_transport) as gh:
                 diff = gh.get_pr_diff(repo, number)
                 result = review_diff(diff, llm=client)
-                review_payload = to_github_review(result, commit_id=pr.get("head", {}).get("sha"))
+                review_payload = to_github_review(result, commit_id=head_sha)
                 gh.post_review(repo, number, review_payload)
                 return review_payload, result.summary
 
         try:  # LLM + HTTP calls are blocking: keep them off the event loop
             review_payload, summary = await run_in_threadpool(_review_and_post)
+        except DiffTooLarge as exc:
+            log.info("delivery %s: skipped %s#%d: %s", delivery, repo, number, exc)
+            return {"status": "skipped", "reason": "diff too large", "repository": repo, "pull_request": number}
         except GitHubError as exc:
-            log.error("webhook review failed: %s", exc)
-            raise HTTPException(502, str(exc)) from exc
+            # Details (which may echo GitHub's response) go to the log, not back to the caller.
+            log.error("delivery %s: webhook review failed: %s", delivery, exc)
+            raise HTTPException(502, "GitHub API request failed") from exc
         return {"status": "reviewed", "repository": repo, "pull_request": number,
                 "comments": len(review_payload["comments"]), "summary": summary}
 

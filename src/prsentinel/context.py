@@ -22,7 +22,14 @@ class HunkContext:
 
     def render(self) -> str:
         header = f"### {self.file}" + (f" :: {self.function}()" if self.function else "")
-        return f"{header}\n```python\n{self.source}\n```"
+        fence = code_fence(self.source)
+        return f"{header}\n{fence}python\n{self.source}\n{fence}"
+
+
+def code_fence(text: str) -> str:
+    """A backtick fence longer than any run inside `text`, so diff content cannot close it early."""
+    longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
+    return "`" * max(3, longest + 1)
 
 
 def _numbered(rows: list[tuple[int, str]], added: set[int]) -> str:

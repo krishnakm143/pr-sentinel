@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 
 HUNK_RE = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$")
 DIFF_GIT_RE = re.compile(r"^diff --git a/(.+?) b/(.+)$")
+# git C-quotes paths with special characters: "a/caf\303\251.py" (octal escapes of UTF-8 bytes)
+QUOTED_RE = re.compile(r'"(?:[^"\\]|\\.)*"')
+_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
 
 
 @dataclass
@@ -80,8 +83,49 @@ class FilePatch:
         return self.path.endswith(".py")
 
 
+def _unquote(path: str) -> str:
+    """Decode a git C-quoted path; unquoted paths are returned unchanged."""
+    if len(path) < 2 or not (path.startswith('"') and path.endswith('"')):
+        return path
+    body, out, i = path[1:-1], bytearray(), 0
+    while i < len(body):
+        ch = body[i]
+        if ch == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if len(body[i + 1:i + 4]) == 3 and all(c in "01234567" for c in body[i + 1:i + 4]):
+                out.append(int(body[i + 1:i + 4], 8) & 0xFF)
+                i += 4
+                continue
+            out.append(_ESCAPES.get(nxt, ord(nxt) & 0xFF))
+            i += 2
+            continue
+        out += ch.encode("utf-8", "surrogateescape")
+        i += 1
+    return out.decode("utf-8", "replace")
+
+
+def _git_header_paths(raw: str) -> tuple[str, str] | None:
+    """Paths from a `diff --git a/x b/y` line, quoted or not."""
+    rest = raw[len("diff --git "):]
+    quoted = QUOTED_RE.findall(rest)
+    if quoted:
+        tokens: list[str] = []
+        pos = 0
+        for q in QUOTED_RE.finditer(rest):  # quoted and bare tokens can be mixed
+            tokens += rest[pos:q.start()].split()
+            tokens.append(_unquote(q.group(0)))
+            pos = q.end()
+        tokens += rest[pos:].split()
+        if len(tokens) == 2 and tokens[0].startswith("a/") and tokens[1].startswith("b/"):
+            return tokens[0][2:], tokens[1][2:]
+        return None
+    m = DIFF_GIT_RE.match(raw)
+    return (m.group(1), m.group(2)) if m else None
+
+
 def _strip_prefix(path: str) -> str | None:
-    path = path.strip().split("\t")[0]
+    path = path.strip()
+    path = _unquote(path) if path.startswith('"') else path.split("\t")[0]
     if path == "/dev/null":
         return None
     if path.startswith(("a/", "b/")):
@@ -127,9 +171,9 @@ def parse_diff(text: str) -> list[FilePatch]:
         if raw.startswith("\\"):
             continue
 
-        m = DIFF_GIT_RE.match(raw)
-        if m:
-            current = FilePatch(old_path=m.group(1), new_path=m.group(2))
+        if raw.startswith("diff --git "):
+            paths = _git_header_paths(raw)
+            current = FilePatch(old_path=paths[0], new_path=paths[1]) if paths else FilePatch(None, None)
             files.append(current)
             hunk = None
             continue
@@ -151,7 +195,10 @@ def parse_diff(text: str) -> list[FilePatch]:
         if raw.startswith("deleted file mode") and current is not None:
             current.new_path = None
             continue
-        if raw.startswith("Binary files") and current is not None:
+        if raw.startswith(("rename to ", "copy to ")) and current is not None and current.new_path is not None:
+            current.new_path = _unquote(raw.split(" ", 2)[2])
+            continue
+        if raw.startswith(("Binary files", "GIT binary patch")) and current is not None:
             current.is_binary = True
             continue
         m = HUNK_RE.match(raw)

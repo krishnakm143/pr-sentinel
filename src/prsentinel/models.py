@@ -34,6 +34,8 @@ STATIC_CATEGORIES = (
     "reliability",
     "complexity",
 )
+# Reported by the static pass (PRS601) but not part of the labelled benchmark.
+EXTRA_STATIC_CATEGORIES = ("prompt-injection",)
 # Extra categories only the LLM pass is expected to emit.
 LLM_ONLY_CATEGORIES = ("logic", "security", "performance", "maintainability")
 
@@ -46,6 +48,7 @@ CategoryLiteral = Literal[
     "hardcoded-secret",
     "reliability",
     "complexity",
+    "prompt-injection",
     "logic",
     "security",
     "performance",
@@ -65,6 +68,8 @@ class Finding(BaseModel):
     confidence: float = Field(0.8, ge=0.0, le=1.0)
     rule_id: str = "PRS000"
     sources: list[str] = Field(default_factory=lambda: ["static"])
+    # Replacement for the whole commented line (rendered as a GitHub ```suggestion block), if one is safe.
+    suggestion: str | None = None
 
     @property
     def score(self) -> float:

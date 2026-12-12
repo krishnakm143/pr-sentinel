@@ -8,12 +8,15 @@ the function), so reviewers are never nagged about code they did not touch.
 from __future__ import annotations
 
 import ast
+import contextlib
 import re
 from dataclasses import dataclass
 
+from .injection import scan_injection
 from .models import Finding, Severity
-from .secrets import scan_line
+from .secrets import MAX_SCAN_CHARS, scan_line
 from .source import LoadedFile, ParsedUnit
+from .suggestions import attach_suggestions, module_imports_os
 
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
 SQL_SINKS = {"execute", "executemany", "executescript", "raw", "read_sql", "read_sql_query", "text"}
@@ -41,6 +44,8 @@ RULES: dict[str, dict[str, str]] = {
                "description": "HTTP call can hang forever without a timeout."},
     "PRS501": {"name": "high-cyclomatic-complexity", "category": "complexity",
                "description": "Function exceeds the cyclomatic-complexity budget."},
+    "PRS601": {"name": "prompt-injection", "category": "prompt-injection",
+               "description": "Text in the change addresses an AI reviewer and tries to change its instructions."},
 }
 
 
@@ -72,21 +77,25 @@ def _str_leaves(node: ast.AST) -> tuple[list[str], list[ast.AST]]:
     return ([s], []) if s is not None else ([], [node])
 
 
+def _looks_like_sql(text: str) -> bool:
+    return bool(SQL_RE.search(text[:MAX_SCAN_CHARS]))  # `.+` in SQL_RE is quadratic on huge literals
+
+
 def sql_formatting(node: ast.AST) -> tuple[bool, list[ast.AST]]:
     """Is `node` an SQL string assembled from runtime values? Returns (hit, interpolated exprs)."""
     if isinstance(node, ast.JoinedStr):
         consts = "".join(_const_str(v) or " x " for v in node.values)
         exprs = [v.value for v in node.values if isinstance(v, ast.FormattedValue)]
-        return bool(exprs) and bool(SQL_RE.search(consts)), exprs
+        return bool(exprs) and _looks_like_sql(consts), exprs
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
         s = _const_str(node.left)
-        return bool(s and SQL_RE.search(s)), [node.right]
+        return bool(s and _looks_like_sql(s)), [node.right]
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
         consts, others = _str_leaves(node)
-        return bool(others) and bool(SQL_RE.search(" x ".join(consts))), others
+        return bool(others) and _looks_like_sql(" x ".join(consts)), others
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "format":
         s = _const_str(node.func.value)
-        return bool(s and SQL_RE.search(s)), list(node.args) + [k.value for k in node.keywords]
+        return bool(s and _looks_like_sql(s)), list(node.args) + [k.value for k in node.keywords]
     return False, []
 
 
@@ -326,7 +335,8 @@ REQUESTS_NO_TIMEOUT = re.compile(r"\brequests\.(get|post|put|patch|delete|head|r
 def _regex_findings(lf: LoadedFile) -> list[Raw]:
     out: list[Raw] = []
     for h in lf.unparsed_hunks:
-        for n, text in h.added.items():
+        for n, full in h.added.items():
+            text = full[:MAX_SCAN_CHARS]
             for rule, pat, sev, msg, conf in REGEX_RULES:
                 if pat.search(text):
                     out.append(Raw(n, rule, sev, msg + " (detected without full parse context)",
@@ -346,7 +356,10 @@ RULE_FIXES = {
     "PRS301": "Load the secret from the environment or a secret manager and rotate the leaked value.",
     "PRS401": "Pass `timeout=` (seconds) and handle the timeout exception.",
     "PRS501": "Split the function into smaller helpers.",
+    "PRS601": "Remove the instruction-like text. If it is deliberate test data, keep it in a fixture and add "
+              "`# prsentinel: ignore` to the line.",
 }
+TEST_PATH_RE = re.compile(r"(^|/)(tests?|fixtures?|testdata)/|(^|/)test_[^/]*$|_test\.py$")
 
 
 def _to_finding(path: str, line: int, raw: Raw) -> Finding:
@@ -359,7 +372,8 @@ def _to_finding(path: str, line: int, raw: Raw) -> Finding:
 
 def _unit_findings(path: str, unit: ParsedUnit, added: dict[int, str]) -> list[Finding]:
     rules = _AstRules(unit.tree)
-    rules.visit(unit.tree)
+    with contextlib.suppress(RecursionError):  # pathologically deep AST: keep what was found, never crash
+        rules.visit(unit.tree)
     out: list[Finding] = []
     for raw in rules.out:
         if raw.end_line is not None:  # function-scoped: anchor to def line or first changed line
@@ -394,10 +408,22 @@ def analyze_file(lf: LoadedFile) -> list[Finding]:
                 message=f"Possible {hit.kind} committed to source (`{hit.value_preview}`).",
                 suggested_fix=RULE_FIXES["PRS301"], sources=["static"],
             ))
+        inj = scan_injection(text)
+        if inj:
+            in_tests = bool(TEST_PATH_RE.search(patch.path))  # injection strings are legitimate test data
+            findings.append(Finding(
+                file=patch.path, line=n, severity=Severity.MEDIUM if in_tests else Severity.HIGH,
+                category="prompt-injection", rule_id="PRS601",
+                confidence=round(inj.confidence * (0.7 if in_tests else 1.0), 3),
+                message=f"Possible prompt injection ({inj.kind}): this text is addressed to an AI reviewer. "
+                        "PR Sentinel does not follow it, but a human should check why it is in the change.",
+                suggested_fix=RULE_FIXES["PRS601"], sources=["static"],
+            ))
     # Per-hunk units can overlap; collapse exact duplicates.
     uniq: dict[tuple[str, int, str], Finding] = {}
     for f in findings:
         k = (f.file, f.line, f.rule_id)
         if k not in uniq or uniq[k].confidence < f.confidence:
             uniq[k] = f
-    return list(uniq.values())
+    imports_os = patch.is_python and module_imports_os([u.tree for u in lf.units])
+    return attach_suggestions(list(uniq.values()), added, imports_os)

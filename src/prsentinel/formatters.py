@@ -6,6 +6,7 @@ import json
 
 from . import __version__
 from .analyzers import RULES
+from .context import code_fence
 from .models import Finding, ReviewResult, Severity
 
 SEVERITY_BADGE = {"critical": "CRITICAL", "high": "HIGH", "medium": "MEDIUM", "low": "LOW", "info": "INFO"}
@@ -21,6 +22,9 @@ def comment_body(f: Finding) -> str:
     )
     if f.suggested_fix:
         body += f"\n\n**Suggested fix:** {f.suggested_fix}"
+    if f.suggestion is not None:  # one-click "Commit suggestion" on GitHub; replaces exactly this line
+        fence = code_fence(f.suggestion)
+        body += f"\n\n{fence}suggestion\n{f.suggestion}\n{fence}"
     body += f"\n\n<sub>PR Sentinel - sources: {', '.join(f.sources)}</sub>"
     return body
 
@@ -55,6 +59,20 @@ def _fingerprint(f: Finding) -> str:
     return hashlib.sha256(f"{f.file}:{f.rule_id}:{f.message}".encode()).hexdigest()[:32]
 
 
+def _sarif_fix(f: Finding) -> dict:
+    """SARIF 2.1.0 fix object: replace the whole line `f.line` with the suggestion."""
+    return {
+        "description": {"text": "Replace the line with the suggested change."},
+        "artifactChanges": [{
+            "artifactLocation": {"uri": f.file, "uriBaseId": "%SRCROOT%"},
+            "replacements": [{
+                "deletedRegion": {"startLine": f.line, "startColumn": 1, "endLine": f.line + 1, "endColumn": 1},
+                "insertedContent": {"text": f"{f.suggestion}\n"},
+            }],
+        }],
+    }
+
+
 def to_sarif(result: ReviewResult) -> dict:
     rule_ids = sorted({f.rule_id for f in result.findings} | set(RULES))
     rules = []
@@ -80,6 +98,7 @@ def to_sarif(result: ReviewResult) -> dict:
                 }
             }],
             "partialFingerprints": {"primaryLocationLineHash": _fingerprint(f)},
+            **({"fixes": [_sarif_fix(f)]} if f.suggestion is not None else {}),
             "properties": {
                 "severity": f.severity.value, "category": f.category,
                 "confidence": f.confidence, "sources": f.sources,
@@ -126,7 +145,8 @@ def to_markdown(result: ReviewResult, include_table: bool = True) -> str:
         lines += ["", "| Severity | Location | Category | Finding |", "|---|---|---|---|"]
         for f in result.findings:
             msg = f.message.replace("|", "\\|").replace("\n", " ")
-            lines.append(f"| {f.severity.value} | `{f.file}:{f.line}` | {f.category} | {msg} |")
+            fixable = " (suggested change)" if f.suggestion is not None else ""
+            lines.append(f"| {f.severity.value} | `{f.file}:{f.line}` | {f.category} | {msg}{fixable} |")
     return "\n".join(lines) + "\n"
 
 

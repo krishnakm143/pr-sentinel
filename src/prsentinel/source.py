@@ -16,10 +16,19 @@ Every synthetic line maps to ``None`` in ``linemap`` so findings never land on i
 from __future__ import annotations
 
 import ast
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .diff import FilePatch, Hunk
+
+log = logging.getLogger(__name__)
+
+# The parser can fail in more ways than SyntaxError on hostile input: null bytes (ValueError on 3.11),
+# "too complex to parse" (MemoryError) and very deep nesting (RecursionError).
+PARSE_ERRORS = (SyntaxError, ValueError, MemoryError, RecursionError)
+MAX_RECONSTRUCT_SPAN = 20_000  # lines; a hunk header like `+300000000,1` must not allocate a giant canvas
+MAX_FULL_FILE_BYTES = 2_000_000  # larger files (generated/minified) fall back to the diff hunks
 
 
 @dataclass
@@ -78,7 +87,7 @@ def repair(numbered: list[tuple[int | None, str]], mode: str) -> ParsedUnit | No
     linemap: list[int | None] = [None] * len(pre) + [n for n, _ in body] + [None] * len(post)
     try:
         tree = ast.parse("\n".join(lines) + "\n")
-    except (SyntaxError, ValueError):
+    except PARSE_ERRORS:
         return None
     return ParsedUnit(tree=tree, linemap=linemap, lines=lines, mode=mode)
 
@@ -103,11 +112,28 @@ def _repair_trimming(numbered: list[tuple[int, str]], added: set[int], mode: str
     return None
 
 
+def safe_repo_path(repo_root: str | Path, rel: str) -> Path | None:
+    """Resolve `rel` inside `repo_root`, refusing anything that escapes it.
+
+    Diff paths come from the pull request author. `../../etc/passwd`, an absolute path, or a symlink
+    committed in the PR that points at a runner file must never be read and sent to the LLM.
+    """
+    try:
+        root = Path(repo_root).resolve()
+        candidate = (root / rel).resolve()
+    except (OSError, RuntimeError, ValueError):
+        return None
+    if not candidate.is_relative_to(root):
+        log.warning("refusing to read %r: resolves outside the repository root", rel)
+        return None
+    return candidate
+
+
 def load_file(patch: FilePatch, repo_root: str | Path | None = None) -> LoadedFile:
     lf = LoadedFile(patch=patch)
     if repo_root is not None:
-        path = Path(repo_root) / patch.path
-        if path.is_file():
+        path = safe_repo_path(repo_root, patch.path)
+        if path is not None and path.is_file() and path.stat().st_size <= MAX_FULL_FILE_BYTES:
             text = path.read_text(encoding="utf-8", errors="replace")
             lf.full_text = text.splitlines()
             if patch.is_python:
@@ -117,7 +143,7 @@ def load_file(patch: FilePatch, repo_root: str | Path | None = None) -> LoadedFi
                     lf.units = [ParsedUnit(tree, list(range(1, len(lines) + 1)), lines, "full-file")]
                     lf.mode = "full-file"
                     return lf
-                except SyntaxError:
+                except PARSE_ERRORS:
                     pass
     if not patch.is_python or not patch.hunks:
         lf.unparsed_hunks = list(patch.hunks)
@@ -125,19 +151,20 @@ def load_file(patch: FilePatch, repo_root: str | Path | None = None) -> LoadedFi
         return lf
 
     added = set(patch.added_lines)
-    # Strategy 2: whole-file reconstruction from all hunks.
+    # Strategy 2: whole-file reconstruction from all hunks (skipped when the span is absurd).
     size = max(h.new_end for h in patch.hunks)
-    canvas: list[tuple[int, str]] = [(i, "") for i in range(1, size + 1)]
-    for h in patch.hunks:
-        for n, t in h.new_side:
-            if 1 <= n <= size:
-                canvas[n - 1] = (n, t)
-    first_line = min(h.new_start for h in patch.hunks)
-    unit = repair(canvas[max(first_line - 1, 0):], "reconstructed")
-    if unit is not None:
-        lf.units = [unit]
-        lf.mode = "reconstructed"
-        return lf
+    first_line = max(min(h.new_start for h in patch.hunks), 1)
+    if size - first_line < MAX_RECONSTRUCT_SPAN:
+        canvas: list[tuple[int, str]] = [(i, "") for i in range(first_line, size + 1)]
+        for h in patch.hunks:
+            for n, t in h.new_side:
+                if first_line <= n <= size:
+                    canvas[n - first_line] = (n, t)
+        unit = repair(canvas, "reconstructed")
+        if unit is not None:
+            lf.units = [unit]
+            lf.mode = "reconstructed"
+            return lf
     # Strategy 3: each hunk on its own.
     for h in patch.hunks:
         u = _repair_trimming(h.new_side, added, "per-hunk")
